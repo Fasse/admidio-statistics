@@ -166,9 +166,11 @@ final class StatisticEvaluator
     }
 
     /**
-     * The name of a role, or an empty string when there is no such role.
+     * The name of a role as plain text, or an empty string when there is no such role. System roles
+     * such as the board store a translation ID as their name, and its translation is HTML
+     * ("Association&rsquo;s board"); the pages escape the name themselves, so the entity is decoded.
      *
-     * @param int $roleId
+     * @param int $roleId The ID of the role whose name is shown.
      * @return string
      * @throws Exception
      */
@@ -181,7 +183,11 @@ final class StatisticEvaluator
         $sql = 'SELECT rol_name FROM ' . TBL_ROLES . ' WHERE rol_id = ?';
         $record = $this->database->queryPrepared($sql, array($roleId))->fetch();
 
-        return $record === false ? '' : Language::translateIfTranslationStrId((string) $record['rol_name']);
+        return $record === false ? '' : html_entity_decode(
+            Language::translateIfTranslationStrId((string) $record['rol_name']),
+            ENT_QUOTES | ENT_HTML5,
+            'UTF-8'
+        );
     }
 
     /**
