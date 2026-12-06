@@ -147,6 +147,23 @@ final class StatisticEvaluatorTest extends AdministratorTestCase
         return new ColumnDefinition('', null, '', StatisticFunction::COUNT, null, '', null, $date);
     }
 
+    /**
+     * System roles store a translation ID as their name. The caption and the member-count box
+     * escape the name, so it has to be plain text: "Association’s board", not "Association&rsquo;s board".
+     */
+    public function testATranslatedRoleNameIsPlainText(): void
+    {
+        global $gCurrentOrgId, $gL10n;
+
+        $roleId = (int)$this->fixture->createAndSaveRole('INS_BOARD', (int)$gCurrentOrgId)['rol_id'];
+
+        $this->assertSame(
+            html_entity_decode($gL10n->get('INS_BOARD'), ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+            $this->evaluator->getRoleNameFromId($roleId)
+        );
+        $this->assertStringNotContainsString('&', $this->evaluator->getRoleNameFromId($roleId));
+    }
+
     public function testAColumnWithADayCountsTheMembersOfThatDay(): void
     {
         $history = $this->createHistoryRole();
