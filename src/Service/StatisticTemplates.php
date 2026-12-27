@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AdmidioPlugin\Statistics\Service;
 
 use Admidio\Infrastructure\Exception;
+use Admidio\ProfileFields\ValueObjects\ProfileFields;
 use AdmidioPlugin\Statistics\ValueObject\ColumnDefinition;
 use AdmidioPlugin\Statistics\ValueObject\DateSeries;
 use AdmidioPlugin\Statistics\ValueObject\RowDefinition;
@@ -13,17 +14,10 @@ use AdmidioPlugin\Statistics\ValueObject\StatisticFunction;
 use AdmidioPlugin\Statistics\ValueObject\TableDefinition;
 
 /**
- * The two example statistics, built in PHP rather than seeded by the installation.
+ * The statistic templates offered in the editor and the two defaults used during installation.
  *
- * Version 3 inserted them from install.sql, which could not work properly: the rows named their
- * profile fields by the numbers 1 to 7, 10 and 11, which are only the right ones on an Admidio that
- * still has its fields in the order it was installed with, and the labels were written in whatever
- * language the installation happened to be running in and then stayed that way for good.
- *
- * Here the fields are looked up by their internal name, a row whose field this installation does not
- * have is left out, and every label is translated at the moment the example is created. An
- * administrator asks for them from the editor, so nothing is written during installation at all.
- *
+ * Profile fields are resolved by internal name so the definitions also work when field IDs differ
+ * from those of a fresh Admidio installation.
  * @copyright 2004-2025 The Admidio Team
  * @see https://www.admidio.org/
  * @license https://www.gnu.org/licenses/gpl-2.0.html GNU General Public License v2.0 only
@@ -62,10 +56,26 @@ final class StatisticTemplates
     );
 
     /**
+     * Build the two statistics that used to be installed by default.
+     * @param ProfileFields $profileFields The profile field definitions of the target organization.
+     * @param int $orgId The organization that will own the statistics.
+     * @param int $standardRoleId The role whose members the statistics count.
+     * @return list<StatisticDefinition> The defaults supported by the available profile fields.
+     * @throws Exception
+     */
+    public static function defaults(ProfileFields $profileFields, int $orgId, int $standardRoleId): array
+    {
+        $age = self::ageStatistic($profileFields, $orgId, $standardRoleId);
+        $completeness = self::completeness($profileFields, $orgId, $standardRoleId);
+
+        return array_values(array_filter(array($age, $completeness)));
+    }
+
+    /**
      * Create the examples this installation can actually show.
      *
-     * @param StatisticRepository $repository
-     * @param int $orgId
+     * @param StatisticRepository $repository The repository that stores the examples.
+     * @param int $orgId The organization that will own the examples.
      * @param int $standardRoleId The role the examples count, which the editor takes from the field
      *                            the administrator has chosen.
      * @return int How many examples were created.
@@ -73,6 +83,8 @@ final class StatisticTemplates
      */
     public static function create(StatisticRepository $repository, int $orgId, int $standardRoleId = 0): int
     {
+        global $gProfileFields;
+
         /*
          * The role of the editor's form if one is chosen there, and otherwise the first role this
          * user may see. The examples are examples: they have to count something, and an administrator
@@ -88,11 +100,8 @@ final class StatisticTemplates
 
         $created = 0;
 
-        $examples = array(
-            self::ageStatistic($orgId, $standardRoleId),
-            self::completeness($orgId, $standardRoleId),
-            self::membershipDevelopment($orgId, $standardRoleId)
-        );
+        $examples = self::defaults($gProfileFields, $orgId, $standardRoleId);
+        $examples[] = self::membershipDevelopment($orgId, $standardRoleId);
 
         foreach ($examples as $example) {
             if ($example === null) {
@@ -168,17 +177,18 @@ final class StatisticTemplates
     /**
      * Members by age band and gender.
      *
-     * @param int $orgId
-     * @param int $standardRoleId
+     * @param ProfileFields $profileFields The profile field definitions of the target organization.
+     * @param int $orgId The organization that will own the statistic.
+     * @param int $standardRoleId The role whose members the statistic counts.
      * @return StatisticDefinition|null **null** when this installation has no birthday field, which
      *         is what the whole example is about.
      * @throws Exception
      */
-    private static function ageStatistic(int $orgId, int $standardRoleId): ?StatisticDefinition
+    private static function ageStatistic(ProfileFields $profileFields, int $orgId, int $standardRoleId): ?StatisticDefinition
     {
         global $gL10n;
 
-        $birthday = self::fieldId('BIRTHDAY');
+        $birthday = self::fieldId($profileFields, 'BIRTHDAY');
         if ($birthday === null) {
             return null;
         }
@@ -193,7 +203,7 @@ final class StatisticTemplates
             $gL10n->get('PLG_STATISTICS_MISSING')
         );
 
-        $gender = self::fieldId('GENDER');
+        $gender = self::fieldId($profileFields, 'GENDER');
         $columns = array();
 
         if ($gender !== null) {
@@ -254,20 +264,23 @@ final class StatisticTemplates
      * How complete the profiles are: one table counting the fields that are filled in and one
      * counting the fields that are not.
      *
-     * @param int $orgId
-     * @param int $standardRoleId
+     * @param ProfileFields $profileFields The profile field definitions of the target organization.
+     * @param int $orgId The organization that will own the statistic.
+     * @param int $standardRoleId The role whose members the statistic counts.
      * @return StatisticDefinition|null **null** when none of the fields it reports on exists here.
      * @throws Exception
      */
-    private static function completeness(int $orgId, int $standardRoleId): ?StatisticDefinition
+    private static function completeness(ProfileFields $profileFields, int $orgId, int $standardRoleId): ?StatisticDefinition
     {
         global $gL10n;
 
         $available = self::completenessTable(
+            $profileFields,
             $gL10n->get('PLG_STATISTICS_AFTER_COMPLETENESS'),
             $gL10n->get('PLG_STATISTICS_AVAILABLE')
         );
         $missing = self::completenessTable(
+            $profileFields,
             $gL10n->get('PLG_STATISTICS_AFTER_MISSING_INFORMATIONS'),
             $gL10n->get('PLG_STATISTICS_MISSING')
         );
@@ -288,18 +301,20 @@ final class StatisticTemplates
     }
 
     /**
-     * @param string $title
+     * Build one table that counts members with or without a value in each profile field.
+     * @param ProfileFields $profileFields The profile field definitions of the target organization.
+     * @param string $title The translated table heading.
      * @param string $condition The keyword that asks whether the field has a value.
      * @return TableDefinition|null **null** when none of the fields exists here.
      * @throws Exception
      */
-    private static function completenessTable(string $title, string $condition): ?TableDefinition
+    private static function completenessTable(ProfileFields $profileFields, string $title, string $condition): ?TableDefinition
     {
         global $gL10n;
 
         $rows = array();
         foreach (self::COMPLETENESS_FIELDS as $nameIntern => $label) {
-            $fieldId = self::fieldId($nameIntern);
+            $fieldId = self::fieldId($profileFields, $nameIntern);
             if ($fieldId === null) {
                 continue;
             }
@@ -326,14 +341,13 @@ final class StatisticTemplates
      * The id of a profile field, by the internal name that does not change when an administrator
      * renames or reorders the fields.
      *
-     * @param string $nameIntern
+     * @param ProfileFields $profileFields The profile field definitions of the target organization.
+     * @param string $nameIntern The stable internal name of the field to resolve.
      * @return int|null **null** when this installation has no such field.
      */
-    private static function fieldId(string $nameIntern): ?int
+    private static function fieldId(ProfileFields $profileFields, string $nameIntern): ?int
     {
-        global $gProfileFields;
-
-        $id = (int) $gProfileFields->getProperty($nameIntern, 'usf_id');
+        $id = (int) $profileFields->getProperty($nameIntern, 'usf_id');
 
         return $id > 0 ? $id : null;
     }

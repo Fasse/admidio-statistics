@@ -127,10 +127,10 @@ COLLATE = utf8mb4_unicode_ci;
 /*
  * Version 3 reserved sta_id = 1 for a scratch row it called "TEMPORARY STATISTIC" and wrote every
  * keystroke of the editor into it. Version 4 keeps the draft in the form and in the request, so the
- * row has no meaning any more. Its children go with it through the foreign keys, and on a new
- * installation this deletes nothing.
+ * row has no meaning any more. Its children go with it through the foreign keys. Match the old
+ * name as well because a default statistic on a retried installation may already have ID 1.
  */
-DELETE FROM %PREFIX%_statistics WHERE sta_id = 1;
+DELETE FROM %PREFIX%_statistics WHERE sta_id = 1 AND sta_name = 'TEMPORARY STATISTIC';
 
 /*
  * The same scratch row received the name of the loaded statistic in its integer sta_org_id column,

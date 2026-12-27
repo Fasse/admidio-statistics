@@ -17,7 +17,9 @@ uninstalls through the plugin manager; the installer wizard of earlier versions 
 
 In Admidio, go to the plugin administration, install the plugin and enable it. That creates the six
 database tables it needs, the preference that decides who may see it, and one menu entry under
-Extensions.
+Extensions. A new installation also creates the age and profile completeness statistics in each
+organization that has a suitable role and profile fields. They initially count the Members role
+where it is available.
 
 Who may do what:
 
